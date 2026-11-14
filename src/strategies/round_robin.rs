@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::strategies::selection_strategy::BackendSelectionStrategy;
 
+#[derive(Debug)]
 pub struct RoundRobin {
     current_index: AtomicUsize,
 }
@@ -27,7 +28,7 @@ impl BackendSelectionStrategy for RoundRobin {
 mod tests {
     use std::{sync::Arc, thread};
 
-use crate::backend::node::Node;
+    use crate::backend::node::Node;
 
     use super::*;
 

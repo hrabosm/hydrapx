@@ -6,10 +6,6 @@ pub struct Node {
 }
 
 impl Node {
-    pub fn new(uri: Uri) -> Self {
-        Node{uri}
-    }
-
     pub fn from_str(uri: &str) -> Result<Self, hyper::http::uri::InvalidUri> {
         let uri = uri.parse::<Uri>()?;
         Ok(Self { uri })

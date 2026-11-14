@@ -21,3 +21,36 @@ impl Pool {
             .expect("Strategy failed to select a backend from a non-empty pool")
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{backend::{node::Node, pool::Pool}, strategies::round_robin::RoundRobin};
+
+    #[test]
+    fn selects_backends_using_the_provided_strategy() {
+        let expected_first_uri = "http://test.com";
+        let expected_second_uri = "http://test1.com";
+        let node = Node::from_str(expected_first_uri).unwrap();
+        let node1 = Node::from_str(expected_second_uri).unwrap();
+        let nodes =  vec![node, node1];
+
+        let round_robin = RoundRobin::new();
+
+        let pool = Pool::new(nodes, round_robin).unwrap();
+
+        assert_eq!(expected_first_uri, pool.select_backend().uri());
+        assert_eq!(expected_second_uri, pool.select_backend().uri());
+        assert_eq!(expected_first_uri, pool.select_backend().uri());
+    }
+
+    #[test]
+    fn fails_with_empty_nodes() {
+        let nodes = Vec::<Node>::new();
+
+        let round_robin = RoundRobin::new();
+
+        let pool = Pool::new(nodes, round_robin);
+
+        assert!(pool.is_err());
+    }
+}
