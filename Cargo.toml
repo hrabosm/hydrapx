@@ -1,9 +1,19 @@
-[package]
-name = "load-balancer"
-version = "0.1.0"
-edition = "2024"
+[workspace]
+# Every directory matching these globs is a member crate.
+# Add "crates/*" here once the first shared library exists.
+members = ["services/*"]
+# A virtual manifest (no [package]) has no edition to infer the resolver from,
+# so set it explicitly. "3" is the default for edition 2024 packages.
+resolver = "3"
 
-[dependencies]
+# Metadata that member crates can inherit with `<key>.workspace = true`.
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+
+# One place to pin versions of dependencies shared across services.
+# Members opt in with `tokio = { workspace = true }` (they can add features, not remove them).
+[workspace.dependencies]
 tokio = { version = "1", features = ["full"] }
 hyper = { version = "1", features = ["full"] }
 hyper-util = { version = "0.1", features = ["full"] }

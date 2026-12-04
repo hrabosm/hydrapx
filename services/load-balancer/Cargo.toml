@@ -1,0 +1,10 @@
+[package]
+name = "load-balancer"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+tokio.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+http-body-util.workspace = true
