@@ -1,8 +1,8 @@
-mod handlers;
 mod backend;
+mod config;
+mod handlers;
 mod strategies;
 
-use std::net::SocketAddr;
 use std::sync::Arc;
 
 use hyper::body::Incoming;
@@ -11,33 +11,34 @@ use hyper::service::service_fn;
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::{TokioExecutor, TokioIo};
-use tokio::net::TcpListener;
 
 use crate::backend::node::Node;
 use crate::backend::pool::Pool;
+use crate::config::Config;
 use crate::handlers::handler::forward;
 use crate::strategies::round_robin::RoundRobin;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let addr = SocketAddr::from(([127, 0, 0, 1], 3000));
+    dotenvy::dotenv().ok();
 
-    let listener = TcpListener::bind(addr).await?;
+    let config = Config::from_env();
+
+    let backend_nodes = config
+        .backends
+        .iter()
+        .map(|backend| {
+            Node::from_str(backend).map_err(|e| format!("invalid backend {backend:?}: {e}"))
+        })
+        .collect::<Result<Vec<Node>, _>>()?;
+
+    let backend_pool =
+        Arc::new(Pool::new(backend_nodes, RoundRobin::new()).map_err(std::io::Error::other)?);
+
+    let listener = tokio::net::TcpListener::bind(&config.listen_addr).await?;
 
     let client: Client<HttpConnector, Incoming> =
         Client::builder(TokioExecutor::new()).build_http();
-
-    let backend_nodes = vec!(
-        Node::from_str("http://192.168.10.51:4000").unwrap(),
-        Node::from_str("http://192.168.10.51:4001").unwrap(),
-        Node::from_str("http://192.168.10.51:4002").unwrap(),
-        Node::from_str("http://192.168.10.51:4003").unwrap(),
-    );
-
-    let backend_pool = Arc::new(
-        Pool::new(backend_nodes, RoundRobin::new())
-            .map_err(std::io::Error::other)?
-    );
 
     loop {
         let (stream, _) = listener.accept().await?;

@@ -1,0 +1,61 @@
+# Secrets come from a .env file next to this one (git-ignored); see .env.example.
+
+x-posts: &posts
+  build:
+    context: .
+    dockerfile: services/posts/Dockerfile
+  image: ${REGISTRY:-local}/hydrapx-posts:${TAG:-latest}
+  restart: unless-stopped
+  environment:
+    DATABASE_URL: postgres://posts:${POSTS_DB_PASSWORD:?set POSTS_DB_PASSWORD in .env}@postgres:5432/posts
+    SERVER_ADDRESS: 0.0.0.0:4010
+    RUST_LOG: ${RUST_LOG:-info}
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTS_DB_PASSWORD: ${POSTS_DB_PASSWORD:?set POSTS_DB_PASSWORD in .env}
+    volumes:
+      # Postgres 18 images keep data under /var/lib/postgresql/18/docker.
+      - pgdata:/var/lib/postgresql
+      - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      # Host-only, for `cargo run` and psql during development.
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Three fixed replicas, because the load balancer's pool is a fixed list.
+  # Each runs the migrations on start; sqlx takes a Postgres advisory lock,
+  # so only one applies them.
+  posts-1: *posts
+  posts-2: *posts
+  posts-3: *posts
+
+  load-balancer:
+    build:
+      context: .
+      dockerfile: services/load-balancer/Dockerfile
+    image: ${REGISTRY:-local}/hydrapx-load-balancer:${TAG:-latest}
+    restart: unless-stopped
+    environment:
+      LISTEN_ADDR: 0.0.0.0:4000
+      BACKENDS: http://posts-1:4010,http://posts-2:4010,http://posts-3:4010
+    ports:
+      - "4000:4000"
+    depends_on:
+      - posts-1
+      - posts-2
+      - posts-3
+
+volumes:
+  pgdata:

@@ -2,29 +2,37 @@ use crate::{backend::node::Node, strategies::selection_strategy::BackendSelectio
 
 pub struct Pool {
     nodes: Vec<Node>,
-    strategy: Box<dyn BackendSelectionStrategy>
+    strategy: Box<dyn BackendSelectionStrategy>,
 }
 
 impl Pool {
     pub fn new<T>(nodes: Vec<Node>, strategy: T) -> Result<Self, &'static str>
-    where 
-        T: BackendSelectionStrategy + 'static {
+    where
+        T: BackendSelectionStrategy + 'static,
+    {
         if nodes.is_empty() {
-            return Err("Nodes can't be empty")
+            return Err("Nodes can't be empty");
         }
 
-        Ok(Self {nodes, strategy: Box::new(strategy)})
+        Ok(Self {
+            nodes,
+            strategy: Box::new(strategy),
+        })
     }
 
     pub fn select_backend(&self) -> &Node {
-        self.strategy.select_backend(&self.nodes)
+        self.strategy
+            .select_backend(&self.nodes)
             .expect("Strategy failed to select a backend from a non-empty pool")
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::{backend::{node::Node, pool::Pool}, strategies::round_robin::RoundRobin};
+    use crate::{
+        backend::{node::Node, pool::Pool},
+        strategies::round_robin::RoundRobin,
+    };
 
     #[test]
     fn selects_backends_using_the_provided_strategy() {
@@ -32,7 +40,7 @@ mod tests {
         let expected_second_uri = "http://test1.com";
         let node = Node::from_str(expected_first_uri).unwrap();
         let node1 = Node::from_str(expected_second_uri).unwrap();
-        let nodes =  vec![node, node1];
+        let nodes = vec![node, node1];
 
         let round_robin = RoundRobin::new();
 

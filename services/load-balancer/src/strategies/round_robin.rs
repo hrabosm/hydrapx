@@ -9,14 +9,19 @@ pub struct RoundRobin {
 
 impl RoundRobin {
     pub fn new() -> Self {
-        RoundRobin { current_index: AtomicUsize::new(0) }
+        RoundRobin {
+            current_index: AtomicUsize::new(0),
+        }
     }
 }
 
 impl BackendSelectionStrategy for RoundRobin {
-    fn select_backend<'a>(&self, nodes: &'a [crate::backend::node::Node]) -> Option<&'a crate::backend::node::Node> {
+    fn select_backend<'a>(
+        &self,
+        nodes: &'a [crate::backend::node::Node],
+    ) -> Option<&'a crate::backend::node::Node> {
         if nodes.is_empty() {
-            return None
+            return None;
         }
 
         let index = self.current_index.fetch_add(1, Ordering::Relaxed);
@@ -43,12 +48,21 @@ mod tests {
     #[test]
     fn always_selects_first_node_with_only_one_node() {
         let node = Node::from_str("http://test.com").unwrap();
-        let nodes =  vec![node];
+        let nodes = vec![node];
         let round_robin = RoundRobin::new();
 
-        assert_eq!(round_robin.select_backend(&nodes).unwrap().uri(), nodes[0].uri());
-        assert_eq!(round_robin.select_backend(&nodes).unwrap().uri(), nodes[0].uri());
-        assert_eq!(round_robin.select_backend(&nodes).unwrap().uri(), nodes[0].uri());
+        assert_eq!(
+            round_robin.select_backend(&nodes).unwrap().uri(),
+            nodes[0].uri()
+        );
+        assert_eq!(
+            round_robin.select_backend(&nodes).unwrap().uri(),
+            nodes[0].uri()
+        );
+        assert_eq!(
+            round_robin.select_backend(&nodes).unwrap().uri(),
+            nodes[0].uri()
+        );
     }
 
     #[test]
@@ -58,11 +72,14 @@ mod tests {
         let node2 = Node::from_str("http://test2.com").unwrap();
         let node3 = Node::from_str("http://test3.com").unwrap();
         let node4 = Node::from_str("http://test4.com").unwrap();
-        let nodes =  vec![node, node1, node2, node3, node4];
+        let nodes = vec![node, node1, node2, node3, node4];
         let round_robin = RoundRobin::new();
 
         for i in 0..15 {
-            assert_eq!(round_robin.select_backend(&nodes).unwrap().uri(), nodes[i%nodes.len()].uri());
+            assert_eq!(
+                round_robin.select_backend(&nodes).unwrap().uri(),
+                nodes[i % nodes.len()].uri()
+            );
         }
     }
 
@@ -79,11 +96,8 @@ mod tests {
         let round_robin = Arc::new(RoundRobin::new());
 
         // One atomic counter per backend.
-        let counters: Arc<Vec<AtomicUsize>> = Arc::new(
-            (0..nodes.len())
-                .map(|_| AtomicUsize::new(0))
-                .collect(),
-        );
+        let counters: Arc<Vec<AtomicUsize>> =
+            Arc::new((0..nodes.len()).map(|_| AtomicUsize::new(0)).collect());
 
         let mut handles = Vec::new();
 

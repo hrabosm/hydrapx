@@ -1,5 +1,5 @@
 [package]
-name = "load-balancer"
+name = "hydrapx-load-balancer"
 version.workspace = true
 edition.workspace = true
 
@@ -8,3 +8,4 @@ tokio.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
 http-body-util.workspace = true
+dotenvy.workspace = true

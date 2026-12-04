@@ -71,15 +71,14 @@ pub async fn forward(
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     use http_body_util::{BodyExt, Full};
+    use hyper::Method;
     use hyper::server::conn::http1;
     use hyper::service::service_fn;
-    use hyper::Method;
     use hyper_util::rt::{TokioExecutor, TokioIo};
     use std::convert::Infallible;
     use tokio::net::TcpListener;
@@ -94,9 +93,7 @@ mod tests {
             let service = service_fn(|req: Request<Incoming>| async move {
                 let body = format!("{} {}", req.method(), req.uri());
 
-                Ok::<_, Infallible>(
-                    Response::new(Full::new(Bytes::from(body)))
-                )
+                Ok::<_, Infallible>(Response::new(Full::new(Bytes::from(body))))
             });
 
             http1::Builder::new()
@@ -122,9 +119,7 @@ mod tests {
                 let client = backend_client.clone();
                 let uri = backend_uri.clone();
 
-                async move {
-                    forward(req, client, &uri).await
-                }
+                async move { forward(req, client, &uri).await }
             });
 
             http1::Builder::new()
@@ -147,25 +142,15 @@ mod tests {
 
         let request = Request::builder()
             .method(Method::POST)
-            .uri(format!(
-                "http://{proxy_address}/tasks?completed=false"
-            ))
+            .uri(format!("http://{proxy_address}/tasks?completed=false"))
             .body(Full::new(Bytes::from("test payload")))
             .unwrap();
 
-        let response = test_client()
-            .request(request)
-            .await
-            .unwrap();
+        let response = test_client().request(request).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
 
-        let body = response
-            .into_body()
-            .collect()
-            .await
-            .unwrap()
-            .to_bytes();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
 
         assert_eq!(body, "POST /tasks?completed=false");
     }
@@ -176,9 +161,7 @@ mod tests {
         let unavailable_address = listener.local_addr().unwrap();
         drop(listener);
 
-        let backend_uri: Uri = format!("http://{unavailable_address}")
-            .parse()
-            .unwrap();
+        let backend_uri: Uri = format!("http://{unavailable_address}").parse().unwrap();
 
         let proxy_address = start_proxy(backend_uri).await;
 
@@ -187,19 +170,11 @@ mod tests {
             .body(Full::new(Bytes::new()))
             .unwrap();
 
-        let response = test_client()
-            .request(request)
-            .await
-            .unwrap();
+        let response = test_client().request(request).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
 
-        let body = response
-            .into_body()
-            .collect()
-            .await
-            .unwrap()
-            .to_bytes();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
 
         assert_eq!(body, "Bad Gateway");
     }

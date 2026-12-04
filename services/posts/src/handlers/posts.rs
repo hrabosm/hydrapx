@@ -9,7 +9,12 @@ use axum::{
 use uuid::Uuid;
 use validator::Validate;
 
-use crate::{dtos::post::{CreatePost, UpdatePost}, errors::AppError, models::post::Post, state::AppState};
+use crate::{
+    dtos::post::{CreatePost, UpdatePost},
+    errors::AppError,
+    models::post::Post,
+    state::AppState,
+};
 
 fn validate_create_post(post: &CreatePost) -> Result<(), AppError> {
     if let Err(error) = post.validate() {
@@ -28,7 +33,9 @@ fn validate_update_post(post: &UpdatePost) -> Result<(), AppError> {
 pub async fn get_posts(
     State(app_state): State<Arc<AppState>>,
 ) -> Result<impl IntoResponse, AppError> {
-    let query = sqlx::query_as::<_, Post>("SELECT id, author_id, media_key, caption, created_at, updated_at FROM posts;");
+    let query = sqlx::query_as::<_, Post>(
+        "SELECT id, author_id, media_key, caption, created_at, updated_at FROM posts;",
+    );
     let posts = query
         .fetch_all(&app_state.pool)
         .await

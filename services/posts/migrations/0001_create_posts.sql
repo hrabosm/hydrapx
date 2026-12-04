@@ -1,5 +1,5 @@
 CREATE TABLE posts (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
     -- Owned by the users service: no FOREIGN KEY across service databases.
     author_id UUID NOT NULL,
     media_key TEXT NOT NULL CHECK (length(trim(media_key)) > 0),

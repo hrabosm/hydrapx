@@ -50,7 +50,11 @@ mod tests {
 
     #[test]
     fn create_accepts_regular_caption() {
-        assert!(create_post("Sunset at the lake 🌅 #nofilter").validate().is_ok());
+        assert!(
+            create_post("Sunset at the lake 🌅 #nofilter")
+                .validate()
+                .is_ok()
+        );
     }
 
     #[test]
