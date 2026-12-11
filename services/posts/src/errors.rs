@@ -35,7 +35,7 @@ impl IntoResponse for AppError {
                     StatusCode::BAD_REQUEST,
                     Json(ErrorMessage {
                         error: String::from("validation_failed"),
-                        message: String::from(error),
+                        message: error,
                     }),
                 )
                     .into_response()

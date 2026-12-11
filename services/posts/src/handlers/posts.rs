@@ -69,7 +69,7 @@ pub async fn create_post(
     let query = sqlx::query_as::<_, Post>(
         "INSERT INTO posts (author_id, media_key, caption) VALUES ($1, $2, $3) RETURNING id, author_id, media_key, caption, created_at, updated_at;",
     )
-    .bind(&payload.author_id)
+    .bind(payload.author_id)
     .bind(&payload.media_key)
     .bind(&payload.caption);
 
@@ -95,7 +95,7 @@ pub async fn update_post(
         "UPDATE posts SET caption = $1, updated_at = NOW() WHERE id = $2 RETURNING id, author_id, media_key, caption, created_at, updated_at;",
     )
     .bind(&payload.caption)
-    .bind(&id);
+    .bind(id);
 
     let post = query
         .fetch_optional(&app_state.pool)
@@ -113,7 +113,7 @@ pub async fn delete_post(
     Path(id): Path<Uuid>,
 ) -> Result<impl IntoResponse, AppError> {
     let result = sqlx::query("DELETE FROM posts WHERE id = $1;")
-        .bind(&id)
+        .bind(id)
         .execute(&app_state.pool)
         .await;
 

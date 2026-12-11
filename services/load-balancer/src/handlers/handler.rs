@@ -21,10 +21,9 @@ pub async fn forward(
 
     let mut uri_parts = dest_url.clone().into_parts();
     uri_parts.path_and_query = parts.uri.path_and_query().cloned();
-    let new_uri: Uri;
 
-    match Uri::from_parts(uri_parts) {
-        Ok(uri) => new_uri = uri,
+    let new_uri = match Uri::from_parts(uri_parts) {
+        Ok(uri) => uri,
         Err(_) => {
             let body = Full::new(Bytes::from("Internal server error"))
                 .map_err(|never| match never {})
@@ -35,7 +34,7 @@ pub async fn forward(
 
             return Ok(response);
         }
-    }
+    };
 
     parts.uri = new_uri;
 

@@ -52,7 +52,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             if let Err(err) = http1::Builder::new()
                 .serve_connection(
                     io,
-                    service_fn(|req| forward(req, client.clone(), pool.select_backend().uri())),
+                    service_fn(|req| {
+                        forward(
+                            req,
+                            client.clone(),
+                            pool.select_backend().expect("no healthy backend").uri(),
+                        )
+                    }),
                 )
                 .await
             {

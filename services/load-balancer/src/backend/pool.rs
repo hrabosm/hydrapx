@@ -20,10 +20,8 @@ impl Pool {
         })
     }
 
-    pub fn select_backend(&self) -> &Node {
-        self.strategy
-            .select_backend(&self.nodes)
-            .expect("Strategy failed to select a backend from a non-empty pool")
+    pub fn select_backend(&self) -> Option<&Node> {
+        self.strategy.select_backend(&self.nodes)
     }
 }
 
@@ -46,9 +44,24 @@ mod tests {
 
         let pool = Pool::new(nodes, round_robin).unwrap();
 
-        assert_eq!(expected_first_uri, pool.select_backend().uri());
-        assert_eq!(expected_second_uri, pool.select_backend().uri());
-        assert_eq!(expected_first_uri, pool.select_backend().uri());
+        assert_eq!(expected_first_uri, pool.select_backend().unwrap().uri());
+        assert_eq!(expected_second_uri, pool.select_backend().unwrap().uri());
+        assert_eq!(expected_first_uri, pool.select_backend().unwrap().uri());
+    }
+
+    #[test]
+    fn returns_none_when_every_node_is_unhealthy() {
+        let nodes = vec![
+            Node::from_str("http://test.com").unwrap(),
+            Node::from_str("http://test1.com").unwrap(),
+        ];
+        for node in &nodes {
+            node.set_healthy(false);
+        }
+
+        let pool = Pool::new(nodes, RoundRobin::new()).unwrap();
+
+        assert!(pool.select_backend().is_none());
     }
 
     #[test]
