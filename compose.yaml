@@ -50,6 +50,11 @@ services:
     environment:
       LISTEN_ADDR: 0.0.0.0:4000
       BACKENDS: http://posts-1:4010,http://posts-2:4010,http://posts-3:4010
+      HEALTH_CHECK_PATH: /health
+      HEALTH_CHECK_INTERVAL_MS: 5000
+      HEALTH_CHECK_TIMEOUT_MS: 2000
+      UNHEALTHY_THRESHOLD: 3
+      HEALTHY_THRESHOLD: 2
     ports:
       - "4000:4000"
     depends_on:

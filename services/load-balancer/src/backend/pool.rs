@@ -20,6 +20,10 @@ impl Pool {
         })
     }
 
+    pub fn nodes(&self) -> &[Node] {
+        &self.nodes
+    }
+
     pub fn select_backend(&self) -> Option<&Node> {
         self.strategy.select_backend(&self.nodes)
     }

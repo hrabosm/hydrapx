@@ -16,10 +16,7 @@ impl RoundRobin {
 }
 
 impl BackendSelectionStrategy for RoundRobin {
-    fn select_backend<'a>(
-        &self,
-        nodes: &'a [Node],
-    ) -> Option<&'a Node> {
+    fn select_backend<'a>(&self, nodes: &'a [Node]) -> Option<&'a Node> {
         if nodes.is_empty() {
             return None;
         }
