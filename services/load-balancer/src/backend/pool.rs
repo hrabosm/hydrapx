@@ -3,6 +3,7 @@ use crate::{backend::node::Node, strategies::selection_strategy::BackendSelectio
 pub struct Pool {
     nodes: Vec<Node>,
     strategy: Box<dyn BackendSelectionStrategy>,
+    failure_threshold: u32,
 }
 
 impl Pool {
@@ -17,7 +18,19 @@ impl Pool {
         Ok(Self {
             nodes,
             strategy: Box::new(strategy),
+            failure_threshold: 3,
         })
+    }
+
+    /// Connection failures in a row on real requests that mark a node
+    /// unhealthy. Defaults to 3.
+    pub fn with_failure_threshold(mut self, failure_threshold: u32) -> Self {
+        self.failure_threshold = failure_threshold;
+        self
+    }
+
+    pub fn failure_threshold(&self) -> u32 {
+        self.failure_threshold
     }
 
     pub fn nodes(&self) -> &[Node] {

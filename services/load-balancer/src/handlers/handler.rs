@@ -48,13 +48,25 @@ pub async fn forward(
     let req = Request::from_parts(parts, body);
     match client.request(req).await {
         Ok(response) => {
+            node.record_success();
             let (parts, body) = response.into_parts();
             let boxed_body = body
                 .map_err(|err| -> BoxError { Box::new(err) })
                 .boxed_unsync();
             Ok(Response::from_parts(parts, boxed_body))
         }
-        Err(_) => Ok(error_response(StatusCode::BAD_GATEWAY)),
+        Err(err) => {
+            // Only "could not connect" is clearly the backend's fault. Other
+            // errors can come from the client side, e.g. an upload cut short.
+            if err.is_connect() && node.record_failure(pool.failure_threshold()) {
+                eprintln!(
+                    "Marked backend {} unhealthy after {} connection failures",
+                    node.uri(),
+                    pool.failure_threshold()
+                );
+            }
+            Ok(error_response(StatusCode::BAD_GATEWAY))
+        }
     }
 }
 
@@ -106,37 +118,56 @@ mod tests {
         format!("http://{address}").parse().unwrap()
     }
 
-    fn pool_with_one_node(uri: &Uri) -> Pool {
-        let node = Node::from_str(&uri.to_string()).unwrap();
-        Pool::new(vec![node], RoundRobin::new()).unwrap()
+    fn pool_with_one_node(uri: &Uri) -> Arc<Pool> {
+        Arc::new(pool_with_threshold(uri, 3))
     }
 
-    async fn start_proxy(pool: Pool) -> std::net::SocketAddr {
-        let pool = Arc::new(pool);
+    fn pool_with_threshold(uri: &Uri, failure_threshold: u32) -> Pool {
+        let node = Node::from_str(&uri.to_string()).unwrap();
+        Pool::new(vec![node], RoundRobin::new())
+            .unwrap()
+            .with_failure_threshold(failure_threshold)
+    }
 
+    async fn start_proxy(pool: Arc<Pool>) -> std::net::SocketAddr {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
 
+        let backend_client: Client<HttpConnector, Incoming> =
+            Client::builder(TokioExecutor::new()).build_http();
+
         tokio::spawn(async move {
-            let (stream, _) = listener.accept().await.unwrap();
-
-            let backend_client: Client<HttpConnector, Incoming> =
-                Client::builder(TokioExecutor::new()).build_http();
-
-            let service = service_fn(move |req| {
-                let client = backend_client.clone();
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                let backend_client = backend_client.clone();
                 let pool = Arc::clone(&pool);
 
-                async move { forward(req, client, &pool).await }
-            });
+                tokio::spawn(async move {
+                    let service = service_fn(move |req| {
+                        let client = backend_client.clone();
+                        let pool = Arc::clone(&pool);
 
-            http1::Builder::new()
-                .serve_connection(TokioIo::new(stream), service)
-                .await
-                .unwrap();
+                        async move { forward(req, client, &pool).await }
+                    });
+
+                    http1::Builder::new()
+                        .serve_connection(TokioIo::new(stream), service)
+                        .await
+                        .unwrap();
+                });
+            }
         });
 
         address
+    }
+
+    async fn get_status(proxy_address: std::net::SocketAddr) -> StatusCode {
+        let request = Request::builder()
+            .uri(format!("http://{proxy_address}/tasks"))
+            .body(Full::new(Bytes::new()))
+            .unwrap();
+
+        test_client().request(request).await.unwrap().status()
     }
 
     fn test_client() -> Client<HttpConnector, Full<Bytes>> {
@@ -203,5 +234,51 @@ mod tests {
         let response = test_client().request(request).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn connection_failures_eject_the_backend_after_the_threshold() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let unavailable_address = listener.local_addr().unwrap();
+        drop(listener);
+        let backend_uri: Uri = format!("http://{unavailable_address}").parse().unwrap();
+        let pool = Arc::new(pool_with_threshold(&backend_uri, 3));
+        let proxy_address = start_proxy(Arc::clone(&pool)).await;
+
+        let mut statuses = Vec::new();
+        for _ in 0..4 {
+            statuses.push(get_status(proxy_address).await);
+        }
+
+        assert_eq!(
+            statuses,
+            [
+                StatusCode::BAD_GATEWAY,
+                StatusCode::BAD_GATEWAY,
+                StatusCode::BAD_GATEWAY,
+                StatusCode::SERVICE_UNAVAILABLE,
+            ]
+        );
+        assert!(!pool.nodes()[0].is_healthy());
+    }
+
+    #[tokio::test]
+    async fn a_connection_dropped_after_connecting_does_not_count() {
+        // The backend accepts the connection, then closes it without
+        // answering: the node is reachable, so this is not a connect error.
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                drop(stream);
+            }
+        });
+        let backend_uri: Uri = format!("http://{address}").parse().unwrap();
+        let pool = Arc::new(pool_with_threshold(&backend_uri, 1));
+        let proxy_address = start_proxy(Arc::clone(&pool)).await;
+
+        assert_eq!(get_status(proxy_address).await, StatusCode::BAD_GATEWAY);
+        assert!(pool.nodes()[0].is_healthy());
     }
 }

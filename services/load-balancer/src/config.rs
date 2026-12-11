@@ -7,6 +7,7 @@ pub struct Config {
     pub listen_addr: String,
     pub backends: Vec<String>,
     pub health_check: HealthCheckConfig,
+    pub passive_failure_threshold: u32,
 }
 
 impl Config {
@@ -26,6 +27,7 @@ impl Config {
             listen_addr,
             backends: parse_backends(&backends),
             health_check,
+            passive_failure_threshold: required_positive("PASSIVE_FAILURE_THRESHOLD"),
         }
     }
 }

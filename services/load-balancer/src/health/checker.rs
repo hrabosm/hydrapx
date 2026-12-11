@@ -22,12 +22,18 @@ pub struct HealthChecker {
     pool: Arc<Pool>,
     config: HealthCheckConfig,
     client: Client<HttpConnector, Empty<Bytes>>,
-    streaks: Vec<u32>,
+    streaks: Vec<ProbeStreak>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct ProbeStreak {
+    failures: u32,
+    successes: u32,
 }
 
 impl HealthChecker {
     pub fn new(pool: Arc<Pool>, config: HealthCheckConfig) -> Self {
-        let streaks = vec![0; pool.nodes().len()];
+        let streaks = vec![ProbeStreak::default(); pool.nodes().len()];
         Self {
             pool,
             config,
@@ -55,24 +61,23 @@ impl HealthChecker {
 
     fn record(&mut self, index: usize, passed: bool) {
         let node = &self.pool.nodes()[index];
-        let healthy = node.is_healthy();
+        let streak = &mut self.streaks[index];
 
-        if passed == healthy {
-            self.streaks[index] = 0;
-            return;
+        if passed {
+            streak.successes = streak.successes.saturating_add(1);
+            streak.failures = 0;
+        } else {
+            streak.failures = streak.failures.saturating_add(1);
+            streak.successes = 0;
         }
 
-        self.streaks[index] += 1;
-
-        let threshold = if healthy {
-            self.config.unhealthy_threshold
-        } else {
-            self.config.healthy_threshold
-        };
-
-        if self.streaks[index] >= threshold {
-            node.set_healthy(passed);
-            self.streaks[index] = 0;
+        let healthy = node.is_healthy();
+        if healthy && streak.failures >= self.config.unhealthy_threshold {
+            node.set_healthy(false);
+            eprintln!("Health check marked backend {} unhealthy", node.uri());
+        } else if !healthy && streak.successes >= self.config.healthy_threshold {
+            node.set_healthy(true);
+            eprintln!("Health check marked backend {} healthy", node.uri());
         }
     }
 
@@ -120,7 +125,9 @@ mod tests {
         HealthCheckConfig {
             path: HEALTH_PATH.to_string(),
             interval: Duration::from_secs(5),
-            timeout: Duration::from_millis(200),
+            // Generous, so a slow machine can't make a healthy backend fail a
+            // probe. Only the test for a hanging backend shortens it.
+            timeout: Duration::from_secs(5),
             unhealthy_threshold: 3,
             healthy_threshold: 2,
         }
@@ -326,7 +333,10 @@ mod tests {
     async fn backend_that_never_answers_counts_as_a_failure_after_the_timeout() {
         let uri = start_hanging_backend().await;
         let pool = pool_of(&[uri]);
-        let config = test_config();
+        let config = HealthCheckConfig {
+            timeout: Duration::from_millis(200),
+            ..test_config()
+        };
         let timeout = config.timeout;
         let mut checker = HealthChecker::new(Arc::clone(&pool), config);
 
@@ -350,5 +360,26 @@ mod tests {
 
         assert!(pool.nodes()[0].is_healthy());
         assert!(!pool.nodes()[1].is_healthy());
+    }
+
+    #[tokio::test]
+    async fn a_streak_does_not_survive_a_health_change_made_elsewhere() {
+        let status = Arc::new(AtomicU16::new(500));
+        let uri = start_backend(Arc::clone(&status)).await;
+        let pool = pool_of(&[uri]);
+        let mut checker = HealthChecker::new(Arc::clone(&pool), test_config());
+
+        // One failed probe: a failure streak of 1 while the node is healthy.
+        checker.check_all().await;
+        // Passive checks eject the node behind the checker's back.
+        pool.nodes()[0].set_healthy(false);
+
+        status.store(200, Ordering::Relaxed);
+        checker.check_all().await;
+
+        assert!(
+            !pool.nodes()[0].is_healthy(),
+            "the old failure must not count as a success towards recovery"
+        );
     }
 }

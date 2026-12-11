@@ -34,8 +34,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         })
         .collect::<Result<Vec<Node>, _>>()?;
 
-    let backend_pool =
-        Arc::new(Pool::new(backend_nodes, RoundRobin::new()).map_err(std::io::Error::other)?);
+    let backend_pool = Arc::new(
+        Pool::new(backend_nodes, RoundRobin::new())
+            .map_err(std::io::Error::other)?
+            .with_failure_threshold(config.passive_failure_threshold),
+    );
 
     let health_checker = HealthChecker::new(Arc::clone(&backend_pool), config.health_check);
     tokio::spawn(health_checker.run());

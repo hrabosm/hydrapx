@@ -55,6 +55,7 @@ services:
       HEALTH_CHECK_TIMEOUT_MS: 2000
       UNHEALTHY_THRESHOLD: 3
       HEALTHY_THRESHOLD: 2
+      PASSIVE_FAILURE_THRESHOLD: 3
     ports:
       - "4000:4000"
     depends_on:
